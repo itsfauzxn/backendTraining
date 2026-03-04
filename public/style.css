@@ -1,0 +1,52 @@
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0');
+
+/* 1. MENCEGAH PADDING MERUSAK LEBAR ELEMEN */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+:root { --navy: #0a192f; --light-navy: #112240; --white: #ffffff; --gray: #f8f9fa; --text: #8892b0; --blue: #2196f3; }
+
+/* 2. PERBAIKAN LAYOUT UTAMA */
+body { margin: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; height: 100vh; background-color: var(--gray); color: var(--navy); overflow: hidden; width: 100vw; }
+
+/* --- SIDEBAR --- */
+/* Tambahan flex-shrink: 0 agar sidebar tidak pernah tergencet oleh konten */
+.sidebar { width: 250px; flex-shrink: 0; background-color: var(--navy); color: var(--white); display: none; flex-direction: column; transition: width 0.3s ease; }
+.sidebar.collapsed { width: 70px; } 
+
+.toggle-btn { padding: 20px 23px; cursor: pointer; background: var(--light-navy); display: flex; align-items: center; }
+.toggle-btn:hover { background: #1d3557; }
+.toggle-btn span { font-size: 24px; color: var(--white); }
+
+.menu { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; width: 250px; }
+.menu-top { flex-grow: 1; } 
+
+/* Tambahan white-space: nowrap & overflow: hidden agar teks menu tidak turun ke bawah saat transisi animasi */
+.menu a, .menu button { display: flex; align-items: center; padding: 15px 23px; color: var(--text); text-decoration: none; font-size: 16px; transition: 0.3s; background: none; border: none; width: 100%; cursor: pointer; text-align: left; white-space: nowrap; overflow: hidden;}
+.menu a:hover, .menu button:hover, .menu .active { background-color: var(--light-navy); color: var(--white); }
+
+/* Tambahan flex-shrink: 0 agar icon tidak gepeng */
+.menu .icon { margin-right: 15px; flex-shrink: 0; display: flex; justify-content: center; align-items: center; }
+.sidebar.collapsed .text { display: none; } 
+
+/* --- KONTEN UTAMA --- */
+/* Tambahan min-width: 0 agar konten tidak mendobrak layout flexbox */
+.content { flex-grow: 1; min-width: 0; padding: 40px; overflow-y: auto; display: flex; flex-direction: column; align-items: center; }
+
+/* Tambahan overflow-x: auto agar tabel yang kepanjangan bisa di-scroll kanan-kiri di dalam card */
+.card { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); width: 100%; max-width: 500px; margin-bottom: 20px; overflow-x: auto; }
+.card-wide { max-width: 800px; } 
+
+/* --- FORM & TABEL --- */
+input, select { width: 100%; padding: 12px; margin: 8px 0 20px; border: 1px solid #ccc; border-radius: 6px; }
+.btn-submit { background-color: var(--navy); color: white; padding: 12px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; transition: 0.3s;}
+.btn-submit:hover { background-color: var(--light-navy); }
+.btn-small { width: auto; background-color: var(--blue); }
+
+/* Tambahan min-width untuk tabel agar tidak bertumpuk jika layar kecil */
+table { width: 100%; border-collapse: collapse; margin-top: 15px; min-width: 500px; }
+th, td { padding: 15px 12px; text-align: left; border-bottom: 1px solid #eee; }
+th { background-color: var(--gray); white-space: nowrap; }
+
+.badge { background: var(--navy); color: white; padding: 4px 10px; border-radius: 12px; font-size: 12px; text-transform: uppercase; white-space: nowrap; }

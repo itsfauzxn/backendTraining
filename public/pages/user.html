@@ -1,0 +1,29 @@
+<div id="access-denied" class="card" style="display: none;">
+    <h2 style="color: red;">Akses Ditolak</h2>
+    <p>Halaman ini hanya dapat diakses oleh Administrator.</p>
+</div>
+
+<div id="admin-area" class="card card-wide" style="display: none;">
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--gray); padding-bottom: 10px;">
+        <h3 style="margin: 0; color: var(--navy);">Daftar Pengguna</h3>
+        <button id="showFormBtn" class="btn-submit btn-small">+ Tambah</button>
+    </div>
+
+    <form id="addUserForm" style="display: none; background: var(--gray); padding: 15px; border-radius: 8px; margin-top: 15px;">
+        <input type="text" id="add-name" placeholder="Nama Lengkap" required>
+        <input type="email" id="add-email" placeholder="Email" required>
+        <input type="password" id="add-password" placeholder="Password" required>
+        <select id="add-role">
+            <option value="user">User (Role ID: 2)</option>
+            <option value="admin">Admin (Role ID: 1)</option>
+        </select>
+        <button type="submit" class="btn-submit btn-small">Simpan</button>
+        <button type="button" id="cancelBtn" class="btn-submit btn-small" style="background: #ccc; color: #333;">Batal</button>
+        <span id="form-msg" style="margin-left: 10px;"></span>
+    </form>
+
+    <table id="userTable">
+        <thead><tr><th width="5%">No</th><th>Nama</th><th>Email</th><th>Role</th><th>Role ID</th></tr></thead>
+        <tbody></tbody>
+    </table>
+</div>

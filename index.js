@@ -1,5 +1,7 @@
 const express = require('express');
 const mysql = require('mysql2/promise');
+const jwt = require('jsonwebtoken'); 
+const path = require('path');
 
 const pool = mysql.createPool({
   host: 'localhost',
@@ -11,224 +13,151 @@ const pool = mysql.createPool({
 });
 
 const app = express();
-app.use(express.json());
 const port = 3000;
+const SECRET_KEY = "kunci_rahasia_belajar_jwt"; 
 
-// Endpoint Root
-app.get('/', (req, res) => {
-  res.send('Hello World!');
-});
+app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Endpoint Health Check
-app.get('/health', (req, res) => {
-  const healthData = {
-    status: "OK",
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
-    node_version: process.version,
-    memory_usage: process.memoryUsage().rss
-  };
-  res.status(200).json(healthData);
-});
 
-// GET - List User
-app.get('/user', async (req, res) => {
-  try {
-    const [results] = await pool.query('SELECT * FROM user');
-    res.status(200).json(results);
-  } catch (error) {
-    console.error("Error mengambil data user:", error.message);
-    res.status(500).json({ error: "Terjadi kesalahan saat memanggil database" });
-  }
-});
+// --- MIDDLEWARE ---
 
-// POST - Create User dengan Pengecekan Duplikat
-app.post('/user', async (req, res) => {
-  try {
-    const { name } = req.body;
-    if (!name) return res.status(400).json({ error: "Nama harus diisi" });
+const loggerMiddleware = (req, res, next) => {
+    console.log(`[${new Date().toISOString()}] - Method: ${req.method} - URL: ${req.originalUrl}`);
+    next(); 
+};
+app.use(loggerMiddleware);
 
-    // 1. Cek apakah user dengan nama tersebut sudah ada
-    const [existingUser] = await pool.query('SELECT * FROM user WHERE name = ?', [name]);
+const authenticateToken = (req, res, next) => {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1]; 
 
-    if (existingUser.length > 0) {
-      // Jika ditemukan, kirim status 409 (Conflict)
-      return res.status(409).json({ 
-        message: "User sudah terdaftar",
-        user: existingUser[0] 
-      });
-    }
+    if (!token) return res.status(401).json({ message: "Akses ditolak." });
 
-    // 2. Jika belum ada, baru lakukan insert
-    const [insert] = await pool.query('INSERT INTO user (name) VALUES (?)', [name]);
-    
-    // 3. Ambil data yang baru saja dibuat
-    const [user] = await pool.query('SELECT * FROM user WHERE id = ?', [insert.insertId]);
-
-    res.status(201).json({
-      message: "User berhasil ditambahkan",
-      user: user[0]
+    jwt.verify(token, SECRET_KEY, (err, decodedData) => {
+        if (err) return res.status(403).json({ message: "Token tidak valid." });
+        req.user = decodedData; 
+        next();
     });
-    
-  } catch (error) {
-    console.error("Error pada POST user:", error.message);
-    res.status(500).json({ error: "Gagal menambah user" });
-  }
+};
+
+const isAdmin = (req, res, next) => {
+    if (req.user.role !== 'admin') {
+        return res.status(403).json({ message: "Akses ditolak. Hanya Admin." });
+    }
+    next();
+};
+
+
+// --- ROUTE HALAMAN HTML ---
+app.get('/dashboard', (req, res) => res.sendFile(path.join(__dirname, 'public', 'dashboard.html')));
+app.get('/user', (req, res) => res.sendFile(path.join(__dirname, 'public', 'user.html')));
+app.get('/setting', (req, res) => res.sendFile(path.join(__dirname, 'public', 'setting.html')));
+
+
+// --- ENDPOINT API ---
+
+app.post('/auth/register', async (req, res) => {
+    // ... (Sama seperti sebelumnya) ...
+    try {
+        const { name, email, password, role } = req.body;
+        if (!email || !password) return res.status(400).json({ message: "Email dan password wajib diisi" });
+
+        const userRole = role || 'user'; 
+        await pool.query(
+            'INSERT INTO user (name, email, password, role) VALUES (?, ?, ?, ?)',
+            [name, email, password, userRole]
+        );
+        res.status(201).json({ message: "Registrasi berhasil, silakan login." });
+    } catch (error) {
+        if(error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: "Email sudah terdaftar" });
+        res.status(500).json({ error: "Gagal register" });
+    }
 });
 
-// DELETE - Remove User (Revisi: Response Body Lengkap)
-app.delete('/user/:id', async (req, res) => {
-  try {
-    const { id } = req.params; // Destructuring konsisten
-    
-    // Ambil data sebelum dihapus untuk dikembalikan sebagai response body
-    const [user] = await pool.query('SELECT * FROM user WHERE id = ?', [id]);
-    
-    const [result] = await pool.query('DELETE FROM user WHERE id = ?', [id]);
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "User tidak ditemukan" });
+// GET USERS (Menampilkan role_id juga)
+app.get('/admin/users', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const [results] = await pool.query('SELECT id, name, email, role, role_id FROM user');
+        res.status(200).json(results);
+    } catch (error) {
+        res.status(500).json({ error: "Gagal mengambil data user" });
     }
-
-    // Mengirimkan data yang berhasil dihapus sebagai bukti
-    res.status(200).json({ 
-      message: "User berhasil dihapus",
-      deletedData: user[0] 
-    });
-  } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ error: "Gagal menghapus user" });
-  }
 });
 
-// PUT - Update User (Revisi: Destructuring Konsisten)
-app.put('/user/:id', async (req, res) => {
-  try {
-    const { id } = req.params; // Destructuring konsisten
-    const { name } = req.body;
+// BARU: POST USER (Hanya Admin yang bisa tambah user dari dashboard)
+app.post('/admin/users', authenticateToken, isAdmin, async (req, res) => {
+    try {
+        const { name, email, password, role, role_id } = req.body;
+        if (!email || !password) return res.status(400).json({ message: "Email dan password wajib diisi" });
 
-    const [result] = await pool.query(
-      'UPDATE user SET name = ? WHERE id = ?',
-      [name, id]
-    );
+        const userRole = role || 'user'; 
+        // Otomatis assign role_id jika tidak diisi: Admin=1, User=2
+        const userRoleId = role_id || (userRole === 'admin' ? 1 : 2); 
 
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "User tidak ditemukan" });
+        await pool.query(
+            'INSERT INTO user (name, email, password, role, role_id) VALUES (?, ?, ?, ?, ?)',
+            [name, email, password, userRole, userRoleId]
+        );
+
+        res.status(201).json({ message: "User baru berhasil ditambahkan!" });
+    } catch (error) {
+        if(error.code === 'ER_DUP_ENTRY') return res.status(409).json({ message: "Email sudah terdaftar" });
+        res.status(500).json({ error: "Gagal menambah user" });
     }
+});
 
-    const [updatedUser] = await pool.query('SELECT * FROM user WHERE id = ?', [id]);
+app.post('/auth/login', async (req, res) => {
+    try {
+        const { email, password } = req.body;
 
-    res.status(200).json({
-      message: "Data berhasil diperbarui",
-      user: updatedUser[0]
-    });
-  } catch (error) {
-    console.error("Error mengupdate data user:", error.message);
-    res.status(500).json({ error: "Terjadi kesalahan saat memproses data" });
-  }
+        const [users] = await pool.query('SELECT * FROM user WHERE email = ?', [email]);
+        if (users.length === 0) return res.status(401).json({ message: "Email atau password salah" });
+
+        const user = users[0];
+
+        if (password !== user.password) {
+            return res.status(401).json({ message: "Email atau password salah" });
+        }
+
+        // Sekarang kita cukup menyimpan ID dan Role ke dalam token (karena nama akan ditarik dari DB)
+        const token = jwt.sign(
+            { id: user.id, role: user.role }, 
+            SECRET_KEY, 
+            { expiresIn: '1h' } 
+        );
+
+        res.status(200).json({ message: "Login berhasil", token: token });
+    } catch (error) {
+        res.status(500).json({ error: "Gagal login" });
+    }
+});
+
+// BARU: Endpoint untuk mengambil profil user yang sedang login dari DATABASE
+app.get('/api/me', authenticateToken, async (req, res) => {
+    try {
+        // req.user.id didapat dari token JWT yang dikirimkan oleh Frontend
+        const [users] = await pool.query('SELECT id, name, email, role FROM user WHERE id = ?', [req.user.id]);
+        
+        if (users.length === 0) return res.status(404).json({ message: "User tidak ditemukan" });
+        
+        // Kirim data user dari database ke frontend
+        res.status(200).json(users[0]);
+    } catch (error) {
+        res.status(500).json({ error: "Gagal mengambil profil" });
+    }
+});
+
+app.get('/admin/users', authenticateToken, isAdmin, async (req, res) => {
+    // ... (Sama seperti sebelumnya) ...
+    try {
+        const [results] = await pool.query('SELECT id, name, email, role FROM user');
+        res.status(200).json(results);
+    } catch (error) {
+        res.status(500).json({ error: "Gagal mengambil data user" });
+    }
 });
 
 app.listen(port, () => {
-  console.log(`Example app listening on port ${port}`);
-});
-
-// --- CRUD COMMENT ---
-
-// 1. GET - Mengambil semua komentar (dengan JOIN untuk mendapatkan nama user)
-app.get('/comment', async (req, res) => {
-  try {
-    // Menggunakan JOIN agar kita tahu siapa penulis komentarnya, bukan cuma ID-nya
-    const query = `
-      SELECT comment.id, comment.comment, comment.createdAt, user.name as author 
-      FROM comment 
-      JOIN user ON comment.userID = user.id
-    `;
-    const [results] = await pool.query(query);
-    res.status(200).json(results);
-  } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ error: "Gagal mengambil data komentar" });
-  }
-});
-
-// 2. POST - Membuat komentar baru (dengan validasi userID)
-app.post('/comment', async (req, res) => {
-  try {
-    const { comment, userID } = req.body;
-
-    // Validasi input kosong
-    if (!comment || !userID) {
-      return res.status(400).json({ error: "Comment dan userID harus diisi" });
-    }
-
-    // Cek apakah userID tersebut benar-benar ada di tabel user
-    const [userExists] = await pool.query('SELECT id FROM user WHERE id = ?', [userID]);
-    if (userExists.length === 0) {
-      return res.status(404).json({ error: "User tidak ditemukan. Tidak bisa membuat komentar." });
-    }
-
-    // Simpan komentar
-    const [result] = await pool.query(
-      'INSERT INTO comment (comment, userID) VALUES (?, ?)', 
-      [comment, userID]
-    );
-
-    const [newComment] = await pool.query('SELECT * FROM comment WHERE id = ?', [result.insertId]);
-    res.status(201).json({
-      message: "Komentar berhasil ditambahkan",
-      data: newComment[0]
-    });
-  } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ error: "Gagal menambahkan komentar" });
-  }
-});
-
-// 3. PUT - Mengupdate isi komentar
-app.put('/comment/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { comment } = req.body;
-
-    const [result] = await pool.query(
-      'UPDATE comment SET comment = ? WHERE id = ?', 
-      [comment, id]
-    );
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "Komentar tidak ditemukan" });
-    }
-
-    const [updated] = await pool.query('SELECT * FROM comment WHERE id = ?', [id]);
-    res.status(200).json({
-      message: "Komentar berhasil diperbarui",
-      data: updated[0]
-    });
-  } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ error: "Gagal memperbarui komentar" });
-  }
-});
-
-// 4. DELETE - Menghapus komentar
-app.delete('/comment/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    
-    // Ambil data sebelum dihapus untuk respons
-    const [data] = await pool.query('SELECT * FROM comment WHERE id = ?', [id]);
-    const [result] = await pool.query('DELETE FROM comment WHERE id = ?', [id]);
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "Komentar tidak ditemukan" });
-    }
-
-    res.status(200).json({
-      message: "Komentar berhasil dihapus",
-      deletedData: data[0]
-    });
-  } catch (error) {
-    console.error(error.message);
-    res.status(500).json({ error: "Gagal menghapus komentar" });
-  }
+  console.log(`Server berjalan di http://localhost:${port}`);
 });
